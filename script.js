@@ -479,16 +479,137 @@ const tip = $("#tip");
 // --- Toast ---
 const toast = $("#toast");
 let toastTimer;
-function showToast(text, ms = 3600) {
+function showToast(text, ms = 3600, long = false) {
   if (!toast) return;
   toast.textContent = text;
+  toast.classList.toggle("long", long);
+  // inline styles so the long message still fits even if style.css is outdated
+  toast.style.cssText = long
+    ? "max-width:min(88vw,460px);max-height:72vh;overflow-y:auto;padding:20px 24px;text-align:left;white-space:pre-line;font-weight:500;font-size:clamp(1rem,3.4vw,1.2rem);line-height:1.55;pointer-events:auto;cursor:pointer;-webkit-overflow-scrolling:touch;"
+    : "";
   toast.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove("show"), ms);
 }
+toast?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toast.classList.remove("show");
+});
+
+// --- Secret message card: wide (landscape) card, one page at a time ---
+function openSecretCard(text) {
+  if (!document.getElementById("secretCardStyle")) {
+    const st = document.createElement("style");
+    st.id = "secretCardStyle";
+    st.textContent = `
+#secretCard{position:fixed;left:50%;top:50%;z-index:7;width:min(92vw,880px);max-height:88vh;display:flex;flex-direction:column;gap:14px;padding:clamp(18px,3vw,30px);border-radius:18px;background:linear-gradient(var(--paper1),var(--paper2));color:var(--ink);border:1px solid rgba(111,169,222,.3);box-shadow:0 24px 70px rgba(20,50,95,.45);opacity:0;transform:translate(-50%,-50%) scale(.96);pointer-events:none;transition:opacity .5s,transform .5s;user-select:text}
+#secretCard.open{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+#secretCard .sc-body{min-height:clamp(130px,26vh,230px);overflow-y:auto;display:flex;flex-direction:column;justify-content:center;gap:.8em;text-align:center;font:italic 500 clamp(1.05rem,2.3vw,1.4rem)/1.55 "Cormorant Garamond",Georgia,serif}
+#secretCard .sc-body p{margin:0}
+#secretCard .sc-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#secretCard .sc-count{font:italic 1rem "Cormorant Garamond",Georgia,serif;color:var(--ink2)}
+#secretCard .sc-btn{padding:8px 18px;border:0;border-radius:999px;background:#6fa9de;color:#fff;font:600 1.05rem "Cormorant Garamond",Georgia,serif;cursor:pointer;box-shadow:0 4px 12px rgba(40,90,140,.22)}
+#secretCard .sc-btn.ghost{background:transparent;color:var(--ink2);box-shadow:none}
+#secretCard .sc-btn:focus-visible{outline:2px solid #6fa9de}`;
+    document.head.appendChild(st);
+  }
+
+  // group paragraphs into pages
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const pages = [];
+  let cur = [];
+  let len = 0;
+  for (const p of paras) {
+    if (cur.length && len + p.length > 520) {
+      pages.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(p);
+    len += p.length;
+  }
+  if (cur.length) pages.push(cur);
+
+  let card = document.getElementById("secretCard");
+  if (card) card.remove();
+  card = document.createElement("div");
+  card.id = "secretCard";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", "Secret message");
+  card.innerHTML =
+    '<div class="sc-body" aria-live="polite"></div>' +
+    '<div class="sc-foot"><button type="button" class="sc-btn ghost" data-act="back">‹ Back</button>' +
+    '<span class="sc-count"></span>' +
+    '<button type="button" class="sc-btn" data-act="next">Next ›</button></div>';
+  document.body.appendChild(card);
+  card.addEventListener("click", (e) => e.stopPropagation());
+
+  const body = card.querySelector(".sc-body");
+  const count = card.querySelector(".sc-count");
+  const back = card.querySelector('[data-act="back"]');
+  const next = card.querySelector('[data-act="next"]');
+  let i = 0;
+
+  function render() {
+    body.replaceChildren(
+      ...pages[i].map((t) => {
+        const p = document.createElement("p");
+        p.textContent = t;
+        return p;
+      })
+    );
+    body.scrollTop = 0;
+    count.textContent = `${i + 1} / ${pages.length}`;
+    back.style.visibility = i === 0 ? "hidden" : "visible";
+    next.textContent = i === pages.length - 1 ? "Close ♡" : "Next ›";
+  }
+
+  function close() {
+    card.classList.remove("open");
+    removeEventListener("keydown", onKey);
+  }
+
+  function go(d) {
+    if (d > 0 && i === pages.length - 1) return close();
+    i = Math.max(0, Math.min(pages.length - 1, i + d));
+    render();
+  }
+
+  function onKey(e) {
+    if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
+    else if (e.key === "Escape") close();
+  }
+
+  back.addEventListener("click", () => go(-1));
+  next.addEventListener("click", () => go(1));
+  addEventListener("keydown", onKey);
+
+  render();
+  requestAnimationFrame(() => card.classList.add("open"));
+  return card;
+}
 
 // --- Side Note + Easter Egg (tap 5 times quickly) ---
-const SECRET_MESSAGE = "psst... secret unlocked ✦ salamat sa pagiging kaibigan, rozzie. ingat ka palagi, busseng!";
+const SECRET_MESSAGE = `hello, anneee!!
+
+hahahahahahahahaha kung makita mo itong secret message, well, congrats cuz mababasa mo how i care abt u. wuhahahahaha. so yeahhh.
+
+u know naman na i like you, wuahahahahaha, and honestly, idk bakit hanggang ngayon may feelings pa rin ako sa'yo. hindi ko rin maintindihan eh. akala ko before, eventually mawawala rin, pero here i am, still having these feelings for you. hahahahaha.
+
+but kidding aside, i just want you to know na i genuinely appreciate you. even the simplest conversations we have can make my day better. hindi ko alam kung aware ka, pero somehow, you became someone na i look forward to talking to. there's just something about you that makes ordinary days feel a little more special.
+
+and kahit hindi ko alam kung ano ba talaga ang thoughts mo about my confession before, i hope you know na i'm not expecting anything from you. i don't want you to feel pressured to say something or give me an answer just because i shared my feelings. i respect whatever you feel, and i understand naman na everyone has their own pace when it comes to these things.
+
+and if ever you have those days na everything feels overwhelming, i hope you remember na you're doing better than you think. you deserve good things, genuine happiness, and all the peace that life can offer.
+
+i don't know what the future holds, and honestly, i'm not trying to figure everything out right now. i'm just happy that i got to know you, and i'm grateful that somehow, our paths crossed.
+
+so ayun lang muna. hahahahaha. ang haba na pala nito, parang essay na ata instead of a secret message. 
+
+anyway, please take care of yourself always, anneee! keep being you, and don't forget to smile. i wish you nothing but the best, always.
+
+wuhahahahahaha, end of secret message. byeeeeee!!`;
 let secretTaps = 0;
 let secretTimer;
 $("#sideNote")?.addEventListener("click", (e) => {
@@ -503,10 +624,10 @@ $("#sideNote")?.addEventListener("click", (e) => {
   if (secretTaps >= 5) {
     secretTaps = 0;
     tip?.classList.add("gone");
-    showToast(SECRET_MESSAGE, 5200);
+    const secretEl = openSecretCard(SECRET_MESSAGE);
 
     // butterflies come out of the message itself
-    const tr = toast.getBoundingClientRect();
+    const tr = secretEl.getBoundingClientRect();
     spawnButterflyBurst(tr.left + tr.width / 2, tr.top + tr.height / 2, 8);
 
     // petal rain
@@ -703,3 +824,15 @@ function frame(now) {
 }
 
 requestAnimationFrame(frame);
+
+// --- Intro: sound reminder (shown on open) ---
+const intro = $("#intro");
+if (intro && typeof intro.showModal === "function") {
+  intro.showModal();
+  $("#introSound")?.addEventListener("click", () => {
+    unlockAudio();
+    if (soundBtn && soundBtn.getAttribute("aria-pressed") !== "true") soundBtn.click();
+    intro.close();
+  });
+  $("#introSkip")?.addEventListener("click", () => intro.close());
+}
