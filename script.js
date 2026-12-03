@@ -71,6 +71,28 @@ function getAudioContext() {
   return audioCtx;
 }
 
+// iOS needs audio to be unlocked inside a real tap, and the "playback" session
+// lets sound play even when the silent switch is on (iOS 17+).
+function unlockAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+  } catch {}
+  const c = getAudioContext();
+  if (!c) return;
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, 22050);
+    src.connect(c.destination);
+    src.start(0);
+  } catch {}
+}
+["touchend", "pointerdown", "click"].forEach((ev) =>
+  document.addEventListener(ev, unlockAudio, { once: true, passive: true })
+);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && chimesEnabled) getAudioContext();
+});
+
 function playChime(freq = 523.25, duration = 1.1, volume = 0.14) {
   if (!chimesEnabled) return;
   try {
@@ -134,7 +156,7 @@ soundBtn?.addEventListener("click", (e) => {
   chimesEnabled = !chimesEnabled;
   soundBtn.setAttribute("aria-pressed", String(chimesEnabled));
   if (chimesEnabled) {
-    getAudioContext();
+    unlockAudio();
     playChime(659.25, 1.0, 0.15);
     setTimeout(() => playChime(783.99, 1.1, 0.15), 180);
     setTimeout(() => playChime(1046.5, 1.3, 0.15), 360);
